@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slsk</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1d1b; --dim: #6b6a65;
+    --line: #dddbd3; --accent: #1f6f5c; --warn: #a4442a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161715; --panel: #1f201d; --ink: #e8e6df; --dim: #9a988f;
+      --line: #33342f; --accent: #6fc3ad; --warn: #e08a6c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 system-ui, sans-serif;
+  }
+  header {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    padding: 10px 16px; border-bottom: 1px solid var(--line);
+    background: var(--panel);
+  }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .02em; }
+  #status { color: var(--dim); }
+  #status b { color: var(--accent); font-weight: 600; }
+  #status b.off { color: var(--warn); }
+  form { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  input, button {
+    font: inherit; color: inherit; background: var(--bg);
+    border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px;
+  }
+  input { min-width: 0; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+  nav { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 16px 0; }
+  nav button { border-radius: 4px 4px 0 0; border-bottom: none; background: transparent; }
+  nav button.on { background: var(--panel); border-color: var(--line); font-weight: 600; }
+  main { padding: 0 16px 32px; }
+  section {
+    display: none; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 0 4px 4px 4px; padding: 14px;
+  }
+  section.on { display: block; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 18px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 500; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.name { overflow-wrap: anywhere; }
+  .dim { color: var(--dim); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; margin: 0 4px 4px 0; cursor: pointer; }
+  .pill.on { border-color: var(--accent); color: var(--accent); }
+  .folder { cursor: pointer; padding: 2px 0; }
+  .folder.on { color: var(--accent); }
+  .log { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .log b { font-weight: 600; }
+  .empty { color: var(--dim); padding: 6px 0; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>slsk</h1>
+  <span id="status">loading</span>
+  <form id="login">
+    <input name="user" placeholder="username" size="12" autocomplete="username">
+    <input name="pass" placeholder="password" size="12" type="password" autocomplete="current-password">
+    <input name="host" placeholder="server" size="18" value="server.slsknet.org">
+    <input name="port" placeholder="port" size="5" value="2242">
+    <button class="primary">Log in</button>
+    <button type="button" id="login-ship" title="Uses your ship's name and a password derived from the ship. The account is created the first time.">Log in as my ship</button>
+  </form>
+  <button id="logout" hidden>Log out</button>
+</header>
+<nav id="tabs"></nav>
+<main>
+  <section id="search">
+    <form id="search-form" class="row">
+      <input name="query" placeholder="Search for files" size="40">
+      <button class="primary">Search</button>
+    </form>
+    <div id="search-list"></div>
+    <div id="search-hits" class="scroll"></div>
+  </section>
+  <section id="transfers">
+    <h2>Downloads</h2>
+    <div id="downs" class="scroll"></div>
+    <h2>Uploads</h2>
+    <div id="ups" class="scroll"></div>
+  </section>
+  <section id="shares">
+    <div class="row">
+      <input id="share-file" type="file">
+      <input id="share-dir" placeholder="folder" value="urbit" size="14">
+      <button id="share-go" class="primary">Share file</button>
+      <span id="share-note" class="dim"></span>
+    </div>
+    <div id="share-list" class="scroll"></div>
+  </section>
+  <section id="chat">
+    <div id="chat-log" class="log"></div>
+    <form id="chat-form" class="row">
+      <input name="user" placeholder="to user" size="14">
+      <input name="text" placeholder="message" size="40">
+      <button class="primary">Send</button>
+    </form>
+  </section>
+  <section id="rooms">
+    <form id="room-form" class="row">
+      <input name="room" placeholder="room name" size="20">
+      <button class="primary">Join</button>
+      <button type="button" id="room-refresh">List rooms</button>
+    </form>
+    <div id="room-tabs"></div>
+    <div id="room-view"></div>
+    <h2>Rooms on the server</h2>
+    <div id="room-list"></div>
+  </section>
+  <section id="wishlist">
+    <form id="wish-form" class="row">
+      <input name="query" placeholder="Search to repeat" size="40">
+      <button class="primary">Add</button>
+      <span id="wish-gap" class="dim"></span>
+    </form>
+    <div id="wish-list"></div>
+  </section>
+  <section id="browse">
+    <form id="browse-form" class="row">
+      <input name="user" placeholder="username" size="20">
+      <button class="primary">Browse shares</button>
+    </form>
+    <div id="browse-tabs"></div>
+    <div id="browse-view" class="scroll"></div>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const SEP = String.fromCharCode(92);
+let state = null, last = '', tab = 'search';
+let pick = { search: null, room: null, browse: null, dir: null };
+
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'on') for (const [e, f] of Object.entries(v)) node.addEventListener(e, f);
+    else if (k === 'class') node.className = v;
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids) node.append(kid);
+  return node;
+}
+function fill(node, ...kids) { node.replaceChildren(...kids); }
+function size(n) {
+  if (n < 1024) return n + ' B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+  return n.toFixed(n < 10 ? 1 : 0) + ' ' + units[i];
+}
+function split(path) {
+  const at = path.lastIndexOf(SEP);
+  return at < 0 ? ['', path] : [path.slice(0, at), path.slice(at + 1)];
+}
+function clock(seconds) {
+  if (!seconds) return '';
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+function table(heads, rows) {
+  if (!rows.length) return el('div', { class: 'empty' }, 'Nothing here yet.');
+  return el('table', {},
+    el('thead', {}, el('tr', {}, ...heads.map(h =>
+      el('th', h.num ? { class: 'num' } : {}, h.label)))),
+    el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map((cell, i) =>
+      el('td', { class: heads[i].num ? 'num' : (heads[i].name ? 'name' : '') }, cell))))));
+}
+async function send(cmd) {
+  const res = await fetch('/slsk/cmd', { method: 'POST', body: JSON.stringify(cmd) });
+  if (!res.ok) alert(res.status === 409 ? 'Not possible right now (are you logged in?)' : 'Command failed');
+  refresh();
+}
+function fileRows(user, files) {
+  return files.map(f => {
+    const [dir, name] = split(f.name);
+    return [name, dir, size(f.size), f.bitrate ? f.bitrate + ' kbps' : '', clock(f.seconds),
+      el('button', { on: { click: () => send({ cmd: 'download', user, pid: f.pid, size: f.size }) } }, 'Get')];
+  });
+}
+const fileHeads = [
+  { label: 'File', name: true }, { label: 'Folder', name: true }, { label: 'Size', num: true },
+  { label: 'Bitrate', num: true }, { label: 'Length', num: true }, { label: '' }];
+
+const tabs = ['search', 'transfers', 'shares', 'chat', 'rooms', 'wishlist', 'browse'];
+function drawTabs() {
+  fill($('tabs'), ...tabs.map(t => el('button', {
+    class: t === tab ? 'on' : '',
+    on: { click: () => { tab = t; drawTabs(); } }
+  }, t[0].toUpperCase() + t.slice(1))));
+  for (const t of tabs) $(t).className = t === tab ? 'on' : '';
+}
+
+function draw() {
+  const s = state;
+  const on = s.status === 'on';
+  const bits = [el('b', { class: on ? '' : 'off' }, on ? 'online' : s.status)];
+  if (s.me) bits.push(' as ' + s.me);
+  if (on) {
+    bits.push(' · ' + s.conns + ' peer connection' + (s.conns === 1 ? '' : 's'));
+    bits.push(' · search tree: ' + (s.parent ? 'under ' + s.parent : 'no parent'));
+    if (s.vipLeft) bits.push(' · privileges: ' + Math.ceil(s.vipLeft / 86400) + ' days');
+    bits.push(' · upload pace ' + size(s.rate) + '/s');
+  }
+  if (s.note) bits.push(' · ', el('b', { class: 'off' }, s.note));
+  fill($('status'), ...bits);
+  $('login').hidden = s.status !== 'off';
+  if (s.ship) $('login-ship').textContent = 'Log in as ' + s.ship;
+  $('logout').hidden = s.status === 'off';
+
+  // search
+  if (pick.search === null && s.searches.length) { pick.search = s.searches[0].token; setTimeout(refresh, 0); }
+  fill($('search-list'), ...s.searches.map(q => el('span', {
+    class: 'pill' + (q.token === pick.search ? ' on' : ''),
+    on: { click: () => { pick.search = q.token; draw(); refresh(); } }
+  }, (q.wish ? '★ ' : '') + q.query + ' (' + q.count + ')')));
+  const cur = s.searches.find(q => q.token === pick.search);
+  if (!cur) fill($('search-hits'), el('div', { class: 'empty' }, 'Search results appear here.'));
+  else {
+    const blocks = [el('div', { class: 'row' },
+      el('span', { class: 'dim' }, cur.count + ' user' + (cur.count === 1 ? '' : 's') + ' answered'),
+      el('button', { on: { click: () => { pick.search = null; send({ cmd: 'forget', token: cur.token }); } } }, 'Remove search'))];
+    for (const hit of cur.hits) {
+      blocks.push(el('h2', {}, hit.user + ' · ' + hit.count + ' file' + (hit.count === 1 ? '' : 's') +
+        (hit.free ? ' · free slot' : ' · queue ' + hit.queue)));
+      blocks.push(table(fileHeads, fileRows(hit.user, hit.files)));
+    }
+    fill($('search-hits'), ...blocks);
+  }
+
+  // transfers
+  fill($('downs'), table(
+    [{ label: 'File', name: true }, { label: 'From' }, { label: 'Size', num: true }, { label: 'Status' }, { label: '' }],
+    s.downs.map(d => {
+      const name = split(d.name)[1];
+      const acts = el('span', {});
+      if (d.have) {
+        acts.append(
+          el('a', { href: '/slsk/file?user=' + encodeURIComponent(d.user) + '&pid=' + d.pid }, 'Save'), ' ',
+          el('button', { on: { click: () => send({ cmd: 'reshare', user: d.user, pid: d.pid, as: 'urbit' + SEP + name }) } }, 'Share'));
+      } else if (d.status === 'failed') {
+        acts.append(el('button', { on: { click: () => send({ cmd: 'download', user: d.user, pid: d.pid, size: d.size }) } }, 'Retry'));
+      }
+      return [name, d.user, size(d.size), d.status + (d.note ? ' (' + d.note + ')' : ''), acts];
+    })));
+  fill($('ups'), table(
+    [{ label: 'File', name: true }, { label: 'To' }, { label: 'Status' }],
+    s.ups.map(u => [split(u.name)[1], u.user, u.status])));
+
+  // shares
+  fill($('share-list'), table(
+    [{ label: 'Path', name: true }, { label: 'Size', num: true }, { label: '' }],
+    s.shares.map(f => [f.name, size(f.size),
+      el('button', { on: { click: () => send({ cmd: 'unshare', pid: f.pid }) } }, 'Stop sharing')])));
+
+  // chat
+  fill($('chat-log'), ...(s.chats.length ? s.chats.map(c =>
+    el('div', {}, el('b', {}, c.mine ? 'to ' + c.user : c.user), ': ' + c.text)) :
+    [el('div', { class: 'empty' }, 'No private messages yet.')]));
+
+  // rooms
+  if (!s.rooms.find(r => r.name === pick.room)) pick.room = s.rooms.length ? s.rooms[0].name : null;
+  fill($('room-tabs'), ...s.rooms.map(r => el('span', {
+    class: 'pill' + (r.name === pick.room ? ' on' : ''),
+    on: { click: () => { pick.room = r.name; draw(); } }
+  }, r.name + ' (' + r.users.length + ')')));
+  const room = s.rooms.find(r => r.name === pick.room);
+  if (!room) fill($('room-view'), el('div', { class: 'empty' }, 'Join a room to chat.'));
+  else {
+    const say = el('form', { class: 'row', on: { submit: (e) => {
+      e.preventDefault();
+      const text = e.target.text.value;
+      if (text) send({ cmd: 'say-room', room: room.name, text });
+      e.target.text.value = '';
+    } } },
+      el('input', { name: 'text', placeholder: 'message to ' + room.name, size: 40 }),
+      el('button', { class: 'primary' }, 'Send'),
+      el('button', { type: 'button', on: { click: () => send({ cmd: 'leave', room: room.name }) } }, 'Leave'));
+    fill($('room-view'),
+      el('div', { class: 'log' }, ...(room.log.length ? room.log.map(m =>
+        el('div', {}, el('b', {}, m.user), ': ' + m.text)) : [el('div', { class: 'empty' }, 'No messages yet.')])),
+      say,
+      el('div', { class: 'dim' }, room.users.join(', ')));
+  }
+  fill($('room-list'), ...(s.roomList.length ? s.roomList.map(r => el('span', {
+    class: 'pill', on: { click: () => send({ cmd: 'join', room: r.name }) }
+  }, r.name + ' (' + r.users + ')')) : [el('div', { class: 'empty' }, 'Press “List rooms” to fetch the list.')]));
+
+  // wishlist
+  $('wish-gap').textContent = 'one search every ' + Math.round(s.wishGap / 60) + ' minutes';
+  fill($('wish-list'), table([{ label: 'Search', name: true }, { label: '' }],
+    s.wishes.map(w => [w, el('button', { on: { click: () => send({ cmd: 'unwish', query: w }) } }, 'Remove')])));
+
+  // browse
+  if (!s.browses.find(b => b.user === pick.browse)) { pick.browse = s.browses.length ? s.browses[0].user : null; if (pick.browse) setTimeout(refresh, 0); }
+  fill($('browse-tabs'), ...s.browses.map(b => el('span', {
+    class: 'pill' + (b.user === pick.browse ? ' on' : ''),
+    on: { click: () => { pick.browse = b.user; pick.dir = null; draw(); refresh(); } }
+  }, b.user + ' (' + b.count + ')')));
+  const seen = s.browses.find(b => b.user === pick.browse);
+  const jobs = (s.jobs || []).map(j => el('div', { class: 'dim' },
+    'Opening the share list of ' + j.user + ': ' +
+    (j.stage === 'unpacking' ? 'unpacking, ' + j.done + '%' : 'reading, ' + j.done + ' folders so far')));
+  if (!seen) fill($('browse-view'), ...jobs, el('div', { class: 'empty' }, 'Browse a user to list what they share.'));
+  else {
+    const blocks = [...jobs];
+    (seen.dirs || []).forEach((d, i) => {
+      if (!d.n) return;
+      const open = seen.open && seen.open.index === i;
+      blocks.push(el('div', {
+        class: 'folder' + (open ? ' on' : ''),
+        on: { click: () => openDir(seen.user, open ? null : i) }
+      }, (open ? '▾ ' : '▸ ') + d.dir + ' (' + d.n + ')'));
+      if (open) blocks.push(table(fileHeads, fileRows(seen.user, seen.open.files)));
+    });
+    fill($('browse-view'), ...blocks);
+  }
+}
+// a folder's files are fetched when it is opened
+async function openDir(user, i) {
+  pick.dir = i;
+  if (!detail.browse || detail.browse.user !== user) return;
+  detail.browse.open = null;
+  if (i !== null) {
+    const full = await (await fetch('/slsk/state?browse=' + encodeURIComponent(user) + '&dir=' + i)).json();
+    const b = full.browses.find(x => x.user === user);
+    if (pick.dir === i && b) detail.browse.open = b.open;
+  }
+  const seen = state && state.browses.find(x => x.user === user);
+  if (seen) seen.open = detail.browse.open;
+  draw();
+}
+// a path's id is its bytes as an urbit hex atom, low byte first
+function pathId(path) {
+  const bytes = new TextEncoder().encode(path);
+  let hex = '';
+  for (let i = bytes.length - 1; i >= 0; i--) hex += bytes[i].toString(16).padStart(2, '0');
+  hex = hex.replace(/^0+/, '') || '0';
+  const groups = [];
+  for (let i = hex.length; i > 0; i -= 4) groups.unshift(hex.slice(Math.max(0, i - 4), i));
+  return '0x' + groups.join('.');
+}
+
+// the poll carries summaries only. a search's hits and a browse's
+// folders are fetched once, then again only when their counts change
+let detail = { search: null, browse: null };
+async function refresh() {
+  try {
+    const res = await fetch('/slsk/state');
+    if (res.redirected || !res.ok) { location.href = '/~/login?redirect=/slsk'; return; }
+    const text = await res.text();
+    const next = JSON.parse(text);
+    let fresh = text !== last;
+    const q = next.searches.find(x => x.token === pick.search);
+    if (q && (!detail.search || detail.search.token !== q.token || detail.search.count !== q.count)) {
+      const full = await (await fetch('/slsk/state?search=' + q.token)).json();
+      detail.search = full.searches.find(x => x.token === q.token) || null;
+      fresh = true;
+    }
+    const b = next.browses.find(x => x.user === pick.browse);
+    if (b && (!detail.browse || detail.browse.user !== b.user || detail.browse.count !== b.count)) {
+      const full = await (await fetch('/slsk/state?browse=' + encodeURIComponent(b.user))).json();
+      detail.browse = full.browses.find(x => x.user === b.user) || null;
+      pick.dir = null;
+      fresh = true;
+    }
+    if (!fresh) return;
+    last = text;
+    if (q && detail.search && detail.search.token === q.token) q.hits = detail.search.hits;
+    if (b && detail.browse && detail.browse.user === b.user) { b.dirs = detail.browse.dirs; b.open = detail.browse.open; }
+    state = next;
+    draw();
+  } catch (e) {
+    fill($('status'), el('b', { class: 'off' }, 'ship unreachable'));
+  }
+}
+
+$('login').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  send({ cmd: 'login', user: f.user.value, pass: f.pass.value, host: f.host.value, port: Number(f.port.value) });
+});
+$('login-ship').addEventListener('click', () => {
+  const f = $('login');
+  send({ cmd: 'login-ship', host: f.host.value, port: Number(f.port.value) });
+});
+$('logout').addEventListener('click', () => send({ cmd: 'logout' }));
+$('search-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  pick.search = null;
+  if (e.target.query.value) send({ cmd: 'search', query: e.target.query.value });
+});
+$('chat-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.user.value && f.text.value) send({ cmd: 'say', user: f.user.value, text: f.text.value });
+  f.text.value = '';
+});
+$('room-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.target.room.value) { pick.room = e.target.room.value; send({ cmd: 'join', room: e.target.room.value }); }
+});
+$('room-refresh').addEventListener('click', () => send({ cmd: 'rooms' }));
+$('wish-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.target.query.value) send({ cmd: 'wish', query: e.target.query.value });
+  e.target.query.value = '';
+});
+$('browse-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.target.user.value) { pick.browse = e.target.user.value; pick.dir = null; send({ cmd: 'browse', user: e.target.user.value }); }
+});
+$('share-go').addEventListener('click', async () => {
+  const file = $('share-file').files[0];
+  if (!file) return;
+  const dir = $('share-dir').value || 'urbit';
+  $('share-note').textContent = 'uploading to the ship…';
+  const res = await fetch('/slsk/share?name=' + encodeURIComponent(dir + SEP + file.name), { method: 'POST', body: file });
+  $('share-note').textContent = res.ok ? 'shared' : 'failed';
+  refresh();
+});
+
+drawTabs();
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

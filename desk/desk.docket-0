@@ -1,0 +1,8 @@
+:~  title+'Soulseek'
+    info+'A Soulseek client: search, download, share, browse and chat on the Soulseek network.'
+    color+0x2e.6f8e
+    version+[0 1 0]
+    website+'https://www.slsknet.org'
+    license+'MIT'
+    site+/slsk
+==

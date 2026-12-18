@@ -1,0 +1,14 @@
+# upstream clones, fetched separately
+/vere/
+/urbit/
+/soulfind/
+/ref/
+# ships and build products
+/piers/
+/dist/
+/tools/zig-dl/
+/tools/pill/
+/tools/peer-venv/
+/tools/peer*-data/
+__pycache__/
+*.log
