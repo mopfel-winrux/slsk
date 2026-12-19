@@ -284,6 +284,7 @@
   ?-    -.cmd
       %login
     ?>  =(%off status)
+    ?>  &((gth port.cmd 0) (lte port.cmd 65.535))
     =:  me     user.cmd
         pass   pass.cmd
         host   ~
@@ -295,6 +296,7 @@
   ::
       %login-host
     ?>  =(%off status)
+    ?>  &((gth port.cmd 0) (lte port.cmd 65.535))
     =/  ip  (slaw %if (cat 3 '.' host.cmd))
     ?^  ip
       $(cmd [%login user.cmd pass.cmd `@if`u.ip port.cmd])
@@ -587,7 +589,7 @@
     ::  one search per wish: drop the last round if it found nothing
     ::
     =.  searches
-      %-  ~(gas by *_searches)
+      %-  ~(gas by *(map @ud [query=@t wish=? hits=(list result)]))
       %+  skip  ~(tap by searches)
       |=  [k=@ud v=[query=@t wish=? hits=(list result)]]
       &(wish.v =(query query.v) =(~ hits.v))
@@ -1409,7 +1411,13 @@
     (json-response:gen:server (state-json sea (~(get by args) 'browse') dir))
   ::
       [%'GET' [%slsk %file ~]]
-    =/  key  [(~(got by args) 'user') `@t`(slav %ux (~(got by args) 'pid'))]
+    =/  usr  (~(get by args) 'user')
+    ?~  usr  (reply id [[400 ~] ~])
+    =/  pid  (~(get by args) 'pid')
+    ?~  pid  (reply id [[400 ~] ~])
+    =/  got  (slaw %ux u.pid)
+    ?~  got  (reply id [[400 ~] ~])
+    =/  key  [u.usr `@t`u.got]
     =/  data  (~(get by files) key)
     ?~  data  (reply id not-found:gen:server)
     =/  name=@t  (safe-name name:(dir-of:slsk +.key))
@@ -1422,7 +1430,10 @@
   ::
       [%'POST' [%slsk %share ~]]
     ?~  body.request.req  (reply id [[400 ~] ~])
-    =.  core  (poke [%share (~(got by args) 'name') u.body.request.req])
+    =/  name  (~(get by args) 'name')
+    ?~  name  (reply id [[400 ~] ~])
+    ?:  =('' u.name)  (reply id [[400 ~] ~])
+    =.  core  (poke [%share u.name u.body.request.req])
     (reply id (json-response:gen:server [%b &]))
   ::
       [%'POST' [%slsk %cmd ~]]
@@ -1440,16 +1451,20 @@
 ++  safe-name
   |=  name=@t
   ^-  @t
-  %-  crip
-  %+  turn  (trip name)
-  |=  c=@tD
-  ?:  ?|  &((gte c 'a') (lte c 'z'))
-          &((gte c 'A') (lte c 'Z'))
-          &((gte c '0') (lte c '9'))
-          =(c '.')  =(c '-')  =(c '_')  =(c ' ')
-      ==
-    c
-  '_'
+  =/  raw=tape
+    %+  turn  (trip name)
+    |=  c=@tD
+    ?:  ?|  &((gte c 'a') (lte c 'z'))
+            &((gte c 'A') (lte c 'Z'))
+            &((gte c '0') (lte c '9'))
+            =(c '.')  =(c '-')  =(c '_')  =(c ' ')
+        ==
+      c
+    '_'
+  |-  ^-  @t
+  ?~  raw  'download'
+  ?:  =(i.raw '.')  $(raw t.raw)
+  (crip raw)
 ::  +cmd-json: a command from the web page
 ::
 ++  cmd-json
